@@ -131,7 +131,7 @@ struct MacOSDesktopView: View {
                             .font(.system(size: 28))
                             .foregroundColor(.green)
                             .shadow(radius: 3)
-                        Text("CloudShell")
+                        Text("Linux Shell")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(.white)
                             .shadow(radius: 3)
@@ -214,7 +214,7 @@ struct MacOSDesktopView: View {
                                 showAppleMenu = false
                                 launchApp(.settings)
                             }
-                            Button("打開真實 Google CloudShell") {
+                            Button("打開真實 Linux 終端機") {
                                 showAppleMenu = false
                                 launchApp(.terminal)
                             }
@@ -344,7 +344,7 @@ struct MacWindowContainer: View {
                         Image(systemName: app.icon)
                             .foregroundColor(app == .terminal ? .green : app.bgColor)
                             .font(.system(size: 12))
-                        Text(app == .terminal ? "Google Cloud Shell — Linux VM" : app.rawValue)
+                        Text(app == .terminal ? "Linux Shell — 免登入真終端機" : app.rawValue)
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(.primary)
                         Spacer()
@@ -388,9 +388,15 @@ struct MacWindowContainer: View {
     }
 }
 
-// MARK: - 終端機視窗：支援真實 Google Cloud Shell 與本機模擬一鍵切換
+// MARK: - 免登入真實 Linux 終端機視窗（支援 WebVM / JSLinux / 離線模擬切換）
+enum TerminalEngineMode: Int, CaseIterable {
+    case webvm = 0
+    case jslinux = 1
+    case offline = 2
+}
+
 struct CloudShellTerminalView: View {
-    @State private var useRealCloudShell = true
+    @State private var mode: TerminalEngineMode = .webvm
     @State private var reloadTrigger = UUID()
     
     // 離線模擬模式狀態
@@ -398,21 +404,22 @@ struct CloudShellTerminalView: View {
     @State private var showKeyboard = false
     @State private var logs: [String] = [
         "Offline Local Simulator — macOS zsh v2.4",
-        "切換上方「真實 Google Cloud Shell」即可登入真正雲端 Linux VM。",
+        "切換上方「🐧 WebVM」或「⚡ JSLinux」即可免登入使用真正 Linux！",
         "----------------------------------------"
     ]
     
     var body: some View {
         VStack(spacing: 0) {
             // 頂部模式切換工具列
-            HStack(spacing: 10) {
-                Picker("模式", selection: $useRealCloudShell) {
-                    Text("☁️ 真實 Google Cloud Shell").tag(true)
-                    Text("💻 離線模擬終端機").tag(false)
+            HStack(spacing: 8) {
+                Picker("模式", selection: $mode) {
+                    Text("🐧 WebVM (Debian)").tag(TerminalEngineMode.webvm)
+                    Text("⚡ JSLinux (秒開)").tag(TerminalEngineMode.jslinux)
+                    Text("💻 離線模擬").tag(TerminalEngineMode.offline)
                 }
                 .pickerStyle(.segmented)
                 
-                if useRealCloudShell {
+                if mode != .offline {
                     Button {
                         reloadTrigger = UUID()
                     } label: {
@@ -429,12 +436,13 @@ struct CloudShellTerminalView: View {
             .padding(.vertical, 6)
             .background(Color(white: 0.14))
             
-            if useRealCloudShell {
-                // 真實 Google Cloud Shell 網頁容器（偽裝 Desktop Safari 確保完整載入並支援 Google 登入）
-                RealCloudShellWebView(url: URL(string: "https://shell.cloud.google.com")!)
+            if mode == .webvm {
+                RealLinuxWebView(url: URL(string: "https://webvm.io")!)
+                    .id(reloadTrigger)
+            } else if mode == .jslinux {
+                RealLinuxWebView(url: URL(string: "https://bellard.org/jslinux/vm.html?url=alpine-x86.cfg&mem=192")!)
                     .id(reloadTrigger)
             } else {
-                // 本機離線模擬終端機
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 6) {
@@ -540,8 +548,8 @@ struct CloudShellTerminalView: View {
     }
 }
 
-// MARK: - 專用真實 CloudShell WebView（模擬 Mac 桌面 Safari 確保 Google 雲端終端機正常載入）
-struct RealCloudShellWebView: UIViewRepresentable {
+// MARK: - 免登入真實 Linux WebView（使用 iPad 原生指紋，零人類驗證）
+struct RealLinuxWebView: UIViewRepresentable {
     let url: URL
     
     func makeUIView(context: Context) -> WKWebView {
@@ -550,28 +558,14 @@ struct RealCloudShellWebView: UIViewRepresentable {
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         
         let webView = WKWebView(frame: .zero, configuration: config)
-        // 設定 Mac 桌面版 Safari User-Agent，讓 Google Cloud Shell 認為是電腦瀏覽器而非手機受限畫面
-        webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
         webView.allowsBackForwardNavigationGestures = true
-        webView.navigationDelegate = context.coordinator
-        webView.uiDelegate = context.coordinator
         webView.load(URLRequest(url: url))
         return webView
     }
     
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
-    
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
-    
-    class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
-        // 處理 Google 登入時彈出的新視窗（直接在同一個視窗打開）
-        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if navigationAction.targetFrame == nil {
-                webView.load(navigationAction.request)
-            }
-            return nil
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        if uiView.url != url {
+            uiView.load(URLRequest(url: url))
         }
     }
 }
