@@ -13,11 +13,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build Swift Playgrounds App
+      - name: Install XcodeGen & Generate Project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build iOS App
         run: |
           mkdir -p build/DerivedData
           xcodebuild build \
-            -scheme "MacOSMod" \
+            -project MacOSMod.xcodeproj \
+            -scheme MacOSMod \
             -destination "generic/platform=iOS" \
             -configuration Release \
             -derivedDataPath build/DerivedData \
