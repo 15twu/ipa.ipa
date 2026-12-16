@@ -49,6 +49,7 @@ struct AppleBootView: View {
 enum MacAppType: String, CaseIterable, Identifiable {
     case finder = "Finder"
     case safari = "Safari"
+    case terminal = "終端機"
     case notes = "備忘錄"
     case calculator = "計算機"
     case settings = "系統設定"
@@ -59,6 +60,7 @@ enum MacAppType: String, CaseIterable, Identifiable {
         switch self {
         case .finder: return "face.smiling.inverse"
         case .safari: return "safari.fill"
+        case .terminal: return "apple.terminal.fill"
         case .notes: return "note.text"
         case .calculator: return "plus.forwardslash.minus"
         case .settings: return "gearshape.fill"
@@ -69,6 +71,7 @@ enum MacAppType: String, CaseIterable, Identifiable {
         switch self {
         case .finder: return .blue
         case .safari: return .cyan
+        case .terminal: return Color(white: 0.18)
         case .notes: return .yellow
         case .calculator: return .orange
         case .settings: return .gray
@@ -103,8 +106,8 @@ struct MacOSDesktopView: View {
                 showAppleMenu = false
             }
             
-            // 桌面右上角資料夾捷徑
-            VStack(alignment: .trailing, spacing: 20) {
+            // 桌面右上角捷徑
+            VStack(alignment: .trailing, spacing: 18) {
                 Button {
                     launchApp(.finder)
                 } label: {
@@ -114,6 +117,21 @@ struct MacOSDesktopView: View {
                             .foregroundColor(.white.opacity(0.9))
                             .shadow(radius: 3)
                         Text("Macintosh HD")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.white)
+                            .shadow(radius: 3)
+                    }
+                }
+                
+                Button {
+                    launchApp(.terminal)
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: "apple.terminal.fill")
+                            .font(.system(size: 28))
+                            .foregroundColor(.green)
+                            .shadow(radius: 3)
+                        Text("CloudShell")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(.white)
                             .shadow(radius: 3)
@@ -196,6 +214,10 @@ struct MacOSDesktopView: View {
                                 showAppleMenu = false
                                 launchApp(.settings)
                             }
+                            Button("打開真實 Google CloudShell") {
+                                showAppleMenu = false
+                                launchApp(.terminal)
+                            }
                             Button("關閉所有視窗") {
                                 showAppleMenu = false
                                 openApps.removeAll()
@@ -205,7 +227,7 @@ struct MacOSDesktopView: View {
                         .font(.system(size: 13))
                         .foregroundColor(.primary)
                         .padding(12)
-                        .frame(width: 170, alignment: .leading)
+                        .frame(width: 205, alignment: .leading)
                         .background(.regularMaterial)
                         .cornerRadius(10)
                         .shadow(radius: 10)
@@ -219,7 +241,7 @@ struct MacOSDesktopView: View {
                 Spacer()
                 
                 // 底部 macOS Dock 程式塢
-                HStack(spacing: 14) {
+                HStack(spacing: 12) {
                     ForEach(MacAppType.allCases) { app in
                         Button {
                             launchApp(app)
@@ -228,12 +250,12 @@ struct MacOSDesktopView: View {
                                 ZStack {
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                                         .fill(app.bgColor.gradient)
-                                        .frame(width: 44, height: 44)
+                                        .frame(width: 42, height: 42)
                                         .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
                                     
                                     Image(systemName: app.icon)
-                                        .font(.system(size: 22))
-                                        .foregroundColor(.white)
+                                        .font(.system(size: 20))
+                                        .foregroundColor(app == .terminal ? .green : .white)
                                 }
                                 .scaleEffect(activeApp == app ? 1.12 : 1.0)
                                 
@@ -244,7 +266,7 @@ struct MacOSDesktopView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 14)
                 .padding(.top, 8)
                 .padding(.bottom, 4)
                 .background(.ultraThinMaterial)
@@ -320,9 +342,9 @@ struct MacWindowContainer: View {
                     HStack(spacing: 6) {
                         Spacer()
                         Image(systemName: app.icon)
-                            .foregroundColor(app.bgColor)
+                            .foregroundColor(app == .terminal ? .green : app.bgColor)
                             .font(.system(size: 12))
-                        Text(app.rawValue)
+                        Text(app == .terminal ? "Google Cloud Shell — Linux VM" : app.rawValue)
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(.primary)
                         Spacer()
@@ -342,6 +364,8 @@ struct MacWindowContainer: View {
                 switch app {
                 case .safari:
                     SafariBrowserView()
+                case .terminal:
+                    CloudShellTerminalView()
                 case .notes:
                     NotesAppView()
                 case .calculator:
@@ -353,7 +377,7 @@ struct MacWindowContainer: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(UIColor.systemBackground))
+            .background(app == .terminal ? Color.black : Color(UIColor.systemBackground))
         }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
@@ -361,6 +385,194 @@ struct MacWindowContainer: View {
                 .stroke(Color.white.opacity(isActive ? 0.5 : 0.2), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.3), radius: 16, y: 8)
+    }
+}
+
+// MARK: - 終端機視窗：支援真實 Google Cloud Shell 與本機模擬一鍵切換
+struct CloudShellTerminalView: View {
+    @State private var useRealCloudShell = true
+    @State private var reloadTrigger = UUID()
+    
+    // 離線模擬模式狀態
+    @State private var commandInput = ""
+    @State private var showKeyboard = false
+    @State private var logs: [String] = [
+        "Offline Local Simulator — macOS zsh v2.4",
+        "切換上方「真實 Google Cloud Shell」即可登入真正雲端 Linux VM。",
+        "----------------------------------------"
+    ]
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            // 頂部模式切換工具列
+            HStack(spacing: 10) {
+                Picker("模式", selection: $useRealCloudShell) {
+                    Text("☁️ 真實 Google Cloud Shell").tag(true)
+                    Text("💻 離線模擬終端機").tag(false)
+                }
+                .pickerStyle(.segmented)
+                
+                if useRealCloudShell {
+                    Button {
+                        reloadTrigger = UUID()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(6)
+                            .background(Color.white.opacity(0.15))
+                            .cornerRadius(6)
+                    }
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color(white: 0.14))
+            
+            if useRealCloudShell {
+                // 真實 Google Cloud Shell 網頁容器（偽裝 Desktop Safari 確保完整載入並支援 Google 登入）
+                RealCloudShellWebView(url: URL(string: "https://shell.cloud.google.com")!)
+                    .id(reloadTrigger)
+            } else {
+                // 本機離線模擬終端機
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(Array(logs.enumerated()), id: \.offset) { index, line in
+                                Text(line)
+                                    .font(.system(size: 13, design: .monospaced))
+                                    .foregroundColor(line.hasPrefix("student@macbook") ? .cyan : .green)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .id(index)
+                            }
+                            
+                            HStack(spacing: 4) {
+                                Text("student@macbook:~$")
+                                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                    .foregroundColor(.cyan)
+                                Text(commandInput + "▋")
+                                    .font(.system(size: 13, design: .monospaced))
+                                    .foregroundColor(.white)
+                                Spacer()
+                            }
+                            .id("prompt")
+                        }
+                        .padding(12)
+                    }
+                    .onChange(of: logs.count) { _, _ in
+                        proxy.scrollTo("prompt", anchor: .bottom)
+                    }
+                }
+                .onTapGesture {
+                    withAnimation { showKeyboard.toggle() }
+                }
+                
+                HStack(spacing: 8) {
+                    ForEach(["help", "ls", "neofetch", "whoami", "clear"], id: \.self) { cmd in
+                        Button {
+                            runLocalCommand(cmd)
+                        } label: {
+                            Text(cmd)
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color.green.opacity(0.2))
+                                .foregroundColor(.green)
+                                .cornerRadius(6)
+                        }
+                    }
+                    Spacer()
+                    Button(showKeyboard ? "收起鍵盤" : "鍵盤") {
+                        withAnimation { showKeyboard.toggle() }
+                    }
+                    .font(.caption.bold())
+                    .foregroundColor(.white)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color(white: 0.12))
+                
+                if showKeyboard {
+                    BuiltInKeyboardView(text: $commandInput) {
+                        let cmd = commandInput
+                        commandInput = ""
+                        runLocalCommand(cmd)
+                    }
+                }
+            }
+        }
+        .background(Color.black)
+    }
+    
+    private func runLocalCommand(_ raw: String) {
+        let cmd = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cmd.isEmpty else { return }
+        logs.append("student@macbook:~$ \(cmd)")
+        
+        switch cmd.lowercased() {
+        case "help":
+            logs.append("可用指令: help, ls, pwd, whoami, uname -a, date, neofetch, clear")
+        case "ls":
+            logs.append("Desktop/   Documents/   Downloads/   MacOSMod.ipa")
+        case "pwd":
+            logs.append("/Users/student")
+        case "whoami":
+            logs.append("student")
+        case "uname -a":
+            logs.append("Darwin MacBook-Pro.local 24.2.0 arm64 M4-Max")
+        case "date":
+            logs.append(Date().formatted(date: .complete, time: .standard))
+        case "neofetch":
+            logs.append("""
+               _.-'       '-._      student@macbook
+             .'   _.-'''-._   '.    ------------------
+            /   .'         '.   \\   OS: macOS Sequoia 15.2
+            |  |   macOSMod   |  |  Kernel: Darwin 24.2.0 arm64
+            \\   '.         .'   /   Shell: zsh 5.9
+             '.   '-.....-'   .'    CPU: Apple M4 Max
+               '-.._______..-'      Memory: 36864MiB
+            """)
+        case "clear":
+            logs.removeAll()
+        default:
+            logs.append("zsh: command not found: \(cmd)")
+        }
+    }
+}
+
+// MARK: - 專用真實 CloudShell WebView（模擬 Mac 桌面 Safari 確保 Google 雲端終端機正常載入）
+struct RealCloudShellWebView: UIViewRepresentable {
+    let url: URL
+    
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        
+        let webView = WKWebView(frame: .zero, configuration: config)
+        // 設定 Mac 桌面版 Safari User-Agent，讓 Google Cloud Shell 認為是電腦瀏覽器而非手機受限畫面
+        webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+        webView.allowsBackForwardNavigationGestures = true
+        webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
+        webView.load(URLRequest(url: url))
+        return webView
+    }
+    
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+    
+    class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        // 處理 Google 登入時彈出的新視窗（直接在同一個視窗打開）
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if navigationAction.targetFrame == nil {
+                webView.load(navigationAction.request)
+            }
+            return nil
+        }
     }
 }
 
@@ -523,7 +735,7 @@ struct BuiltInKeyboardView: View {
                 }
                 
                 Button(action: onGo) {
-                    Text("前往 / 搜尋")
+                    Text("執行 / 確認")
                         .font(.system(size: 14, weight: .bold))
                         .padding(.horizontal, 20)
                         .frame(height: 34)
@@ -722,7 +934,7 @@ struct FinderAppView: View {
     
     let items = [
         ("AirDrop", "dot.radiowaves.left.and.right", "點擊開啟系統 AirDrop 傳送檔案與連結"),
-        ("應用程式", "square.grid.2x2.fill", "5 個項目"),
+        ("應用程式", "square.grid.2x2.fill", "6 個項目"),
         ("桌面", "macwindow", "2 個項目"),
         ("文件", "doc.fill", "備忘錄與文稿"),
         ("下載項目", "arrow.down.circle.fill", "6 個項目"),
