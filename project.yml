@@ -10,6 +10,7 @@ targets:
       - path: .
         excludes:
           - ".github/**"
+          - "build/**"
           - "project.yml"
           - "README.md"
     settings:
