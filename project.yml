@@ -7,6 +7,7 @@ targets:
     platform: iOS
     deploymentTarget: "17.0"
     sources:
+      - path: MyApp.swift
       - path: ContentView.swift
     settings:
       base:
