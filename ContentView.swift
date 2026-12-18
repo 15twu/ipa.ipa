@@ -401,7 +401,7 @@ struct CloudShellTerminalView: View {
         var urlString: String {
             switch self {
             case .jslinux:
-                return "https://vfsync.org/u/jslinux/vm.html?url=alpine-x86.cfg&mem=192"
+                return "https://bellard.org/jslinux/vm.html?url=alpine-x86.cfg&mem=192"
             case .webvm:
                 return "https://webvm.io/"
             }
